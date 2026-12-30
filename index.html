@@ -1,0 +1,1468 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="割り勘Pay">
+  <title>割り勘Pay — レシートからPayPay × LINE精算</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    :root {
+      --paypay-red: #FF0033;
+      --paypay-red-soft: #FFF1F3;
+      --line-green: #06C755;
+      --line-green-dark: #05B34C;
+      --bg-canvas: #F2F2F7;
+      --card-bg: #FFFFFF;
+      --ink-primary: #1C1C1E;
+      --ink-secondary: #6C6C70;
+      --border-subtle: #E5E5EA;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-canvas);
+      color: var(--ink-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Inter", "Noto Sans JP", sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app-shell {
+      max-width: 480px;
+      margin: 0 auto;
+      min-height: 100dvh;
+      background-color: var(--bg-canvas);
+      display: flex;
+      flex-direction: column;
+      padding-bottom: calc(88px + env(safe-area-inset-bottom));
+    }
+
+    @media (min-width: 520px) {
+      body {
+        padding: 20px 0;
+        background: linear-gradient(180deg, #E8EAF0 0%, #F2F2F7 100%);
+      }
+      .app-shell {
+        min-height: calc(100dvh - 40px);
+        border-radius: 32px;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(0, 0, 0, 0.04);
+        overflow: clip;
+      }
+      .bottom-nav {
+        border-bottom-left-radius: 32px;
+        border-bottom-right-radius: 32px;
+        max-width: 480px;
+        left: 50% !important;
+        transform: translateX(-50%);
+      }
+    }
+
+    .ios-card {
+      background: var(--card-bg);
+      border-radius: 18px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+    }
+
+    .ios-input {
+      background: #F5F5F7;
+      border: 1.5px solid transparent;
+      border-radius: 12px;
+      transition: all 0.18s ease;
+      font-size: 16px;
+    }
+    .ios-input:focus {
+      outline: none;
+      background: #FFFFFF;
+      border-color: var(--paypay-red);
+      box-shadow: 0 0 0 3px rgba(255, 0, 51, 0.10);
+    }
+
+    .segmented-btn {
+      transition: all 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .segmented-btn.active {
+      background: #FFFFFF;
+      color: var(--ink-primary);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+    }
+
+    .chip-btn {
+      transition: all 0.15s ease;
+    }
+    .chip-btn.active {
+      background: var(--ink-primary);
+      color: #FFFFFF;
+      border-color: var(--ink-primary);
+    }
+
+    .toast {
+      position: fixed;
+      top: max(16px, env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%) translateY(-16px);
+      background: rgba(28, 28, 30, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: #FFFFFF;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+      z-index: 100;
+      white-space: nowrap;
+      max-width: calc(100vw - 32px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-top: 0.5px solid rgba(0, 0, 0, 0.1);
+      padding-bottom: env(safe-area-inset-bottom);
+      z-index: 40;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Hide number input arrows */
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type=number] {
+      -moz-appearance: textfield;
+    }
+
+    .progress-bar-fill {
+      transition: width 0.25s ease;
+    }
+
+    .fade-in {
+      animation: fadeIn 0.2s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="sticky top-0 z-30 px-4 pt-4 pb-3 bg-[#F2F2F7]/90 backdrop-blur-md border-b border-black/[0.04]">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#FF0033] to-[#FF4B6E] flex items-center justify-center shadow-sm shrink-0">
+            <i data-lucide="receipt" class="w-5 h-5 text-white"></i>
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-[17px] font-bold tracking-tight leading-tight text-[#1C1C1E] truncate">割り勘Pay</h1>
+            <p class="text-[11px] text-[#6C6C70] leading-tight">レシート → PayPay × LINE精算</p>
+          </div>
+        </div>
+        <button id="btnReset" type="button" class="text-[12px] font-semibold text-[#6C6C70] hover:text-[#FF0033] bg-white px-3 py-1.5 rounded-full border border-black/[0.06] flex items-center gap-1 shrink-0 transition-colors">
+          <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+          <span>新規</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 px-4 pt-3 space-y-3.5">
+      <!-- ================= TAB: SCAN & SPLIT ================= -->
+      <section id="tab-calc" class="space-y-3.5 fade-in">
+
+        <!-- 1. Receipt Scan Card -->
+        <div class="ios-card p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-[#FFF1F3] text-[#FF0033] text-[12px] font-bold flex items-center justify-center">1</span>
+              <h2 class="text-[15px] font-bold">レシート読み込み</h2>
+            </div>
+            <button id="btnSampleReceipt" type="button" class="text-[12px] font-medium text-[#007AFF] hover:underline">
+              サンプルを入れる
+            </button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <label class="cursor-pointer flex flex-col items-center justify-center gap-1.5 py-3.5 px-2 rounded-2xl bg-[#FFF1F3] border border-[#FF0033]/20 text-[#FF0033] hover:bg-[#FFE3E8] active:scale-[0.98] transition-all">
+              <i data-lucide="camera" class="w-5 h-5"></i>
+              <span class="text-[13px] font-bold">カメラで撮影</span>
+              <input id="inputCamera" type="file" accept="image/*" capture="environment" class="hidden">
+            </label>
+            <label class="cursor-pointer flex flex-col items-center justify-center gap-1.5 py-3.5 px-2 rounded-2xl bg-[#F5F5F7] border border-black/[0.06] text-[#1C1C1E] hover:bg-[#EAEAEF] active:scale-[0.98] transition-all">
+              <i data-lucide="image" class="w-5 h-5"></i>
+              <span class="text-[13px] font-bold">写真から選択</span>
+              <input id="inputGallery" type="file" accept="image/*" class="hidden">
+            </label>
+          </div>
+
+          <!-- OCR Progress & Preview -->
+          <div id="ocrStatusWrap" class="hidden space-y-2.5 pt-1">
+            <div class="flex items-center gap-3 p-2.5 rounded-xl bg-[#F5F5F7]">
+              <img id="receiptPreview" src="" alt="レシートプレビュー" class="w-14 h-16 object-cover rounded-lg border border-black/10 shrink-0 hidden">
+              <div class="flex-1 min-w-0 space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span id="ocrStatusText" class="text-[12px] font-semibold text-[#1C1C1E] truncate">読み取り準備中...</span>
+                  <span id="ocrPercent" class="text-[11px] font-bold text-[#FF0033] tabular-nums">0%</span>
+                </div>
+                <div class="w-full h-1.5 bg-black/10 rounded-full overflow-hidden">
+                  <div id="ocrProgressBar" class="progress-bar-fill h-full bg-[#FF0033] rounded-full" style="width: 0%"></div>
+                </div>
+                <p id="ocrHint" class="text-[11px] text-[#6C6C70] leading-snug"></p>
+              </div>
+            </div>
+            <div id="ocrCandidatesWrap" class="hidden space-y-1.5">
+              <p class="text-[11px] font-semibold text-[#6C6C70]">検出された金額候補（タップで反映）</p>
+              <div id="ocrCandidates" class="flex flex-wrap gap-1.5"></div>
+            </div>
+            <button id="btnToggleRawOcr" type="button" class="hidden text-[11px] font-medium text-[#6C6C70] hover:text-[#1C1C1E] flex items-center gap-1">
+              <i data-lucide="file-text" class="w-3 h-3"></i>
+              <span>読み取りテキストを見る</span>
+            </button>
+            <pre id="rawOcrText" class="hidden text-[11px] bg-[#1C1C1E] text-[#E5E5EA] p-2.5 rounded-xl overflow-x-auto max-h-36 whitespace-pre-wrap leading-relaxed"></pre>
+          </div>
+        </div>
+
+        <!-- 2. Bill Details Card -->
+        <div class="ios-card p-4 space-y-3.5">
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full bg-[#FFF1F3] text-[#FF0033] text-[12px] font-bold flex items-center justify-center">2</span>
+            <h2 class="text-[15px] font-bold">お会計・条件を入力</h2>
+          </div>
+
+          <!-- Store / Event Name & Date -->
+          <div class="grid grid-cols-5 gap-2.5">
+            <div class="col-span-3 space-y-1">
+              <label for="eventName" class="text-[11px] font-semibold text-[#6C6C70] px-1">店名・イベント名</label>
+              <input id="eventName" type="text" placeholder="例：忘年会 居酒屋◯◯" class="ios-input w-full px-3 py-2.5 text-[14px]">
+            </div>
+            <div class="col-span-2 space-y-1">
+              <label for="eventDate" class="text-[11px] font-semibold text-[#6C6C70] px-1">日付</label>
+              <input id="eventDate" type="date" class="ios-input w-full px-2.5 py-2.5 text-[13px]">
+            </div>
+          </div>
+
+          <!-- Total Amount -->
+          <div class="space-y-1">
+            <label for="totalAmount" class="text-[11px] font-semibold text-[#6C6C70] px-1">合計金額（税込）</label>
+            <div class="relative">
+              <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-[20px] font-bold text-[#6C6C70]">¥</span>
+              <input id="totalAmount" type="number" inputmode="numeric" min="0" step="1" placeholder="0" class="ios-input w-full pl-9 pr-4 py-3 text-[24px] font-extrabold tabular-nums tracking-tight">
+            </div>
+          </div>
+
+          <!-- Optional Adjustments Collapsible -->
+          <div class="rounded-xl bg-[#F5F5F7] overflow-hidden">
+            <button id="btnToggleAdjust" type="button" class="w-full px-3 py-2.5 flex items-center justify-between text-[12px] font-semibold text-[#6C6C70] hover:text-[#1C1C1E]">
+              <span class="flex items-center gap-1.5">
+                <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+                割引・サービス料・立替差引
+                <span id="adjustBadge" class="hidden text-[10px] bg-[#FF0033]/10 text-[#FF0033] px-1.5 py-0.5 rounded-full font-bold">適用中</span>
+              </span>
+              <i id="adjustChevron" data-lucide="chevron-down" class="w-4 h-4 transition-transform"></i>
+            </button>
+            <div id="adjustPanel" class="hidden px-3 pb-3 pt-1 grid grid-cols-2 gap-2.5 border-t border-black/[0.05]">
+              <div class="space-y-1">
+                <label for="discountAmount" class="text-[11px] font-medium text-[#6C6C70]">割引・クーポン (−¥)</label>
+                <input id="discountAmount" type="number" inputmode="numeric" min="0" placeholder="0" class="w-full bg-white rounded-lg px-2.5 py-2 text-[14px] tabular-nums border border-black/[0.06] focus:outline-none focus:border-[#FF0033]">
+              </div>
+              <div class="space-y-1">
+                <label for="servicePercent" class="text-[11px] font-medium text-[#6C6C70]">サービス料/お通し (+%)</label>
+                <input id="servicePercent" type="number" inputmode="decimal" min="0" max="100" step="0.5" placeholder="0" class="w-full bg-white rounded-lg px-2.5 py-2 text-[14px] tabular-nums border border-black/[0.06] focus:outline-none focus:border-[#FF0033]">
+              </div>
+            </div>
+          </div>
+
+          <!-- Number of People -->
+          <div class="flex items-center justify-between pt-1">
+            <div>
+              <span class="text-[13px] font-bold">人数</span>
+              <span id="netTotalHint" class="block text-[11px] text-[#6C6C70] tabular-nums">実質合計 ¥0</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btnPeopleMinus" type="button" class="w-10 h-10 rounded-full bg-[#F5F5F7] hover:bg-[#E5E5EA] active:scale-95 flex items-center justify-center text-[#1C1C1E] transition" aria-label="人数を減らす">
+                <i data-lucide="minus" class="w-4 h-4"></i>
+              </button>
+              <input id="peopleCount" type="number" inputmode="numeric" min="1" max="50" value="4" class="w-14 text-center text-[20px] font-extrabold tabular-nums bg-transparent focus:outline-none">
+              <button id="btnPeoplePlus" type="button" class="w-10 h-10 rounded-full bg-[#F5F5F7] hover:bg-[#E5E5EA] active:scale-95 flex items-center justify-center text-[#1C1C1E] transition" aria-label="人数を増やす">
+                <i data-lucide="plus" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Quick People Chips -->
+          <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            <button type="button" data-people="2" class="people-chip chip-btn px-3 py-1 rounded-full text-[12px] font-semibold border border-black/10 bg-white shrink-0">2人</button>
+            <button type="button" data-people="3" class="people-chip chip-btn px-3 py-1 rounded-full text-[12px] font-semibold border border-black/10 bg-white shrink-0">3人</button>
+            <button type="button" data-people="4" class="people-chip chip-btn active px-3 py-1 rounded-full text-[12px] font-semibold border border-black/10 bg-white shrink-0">4人</button>
+            <button type="button" data-people="5" class="people-chip chip-btn px-3 py-1 rounded-full text-[12px] font-semibold border border-black/10 bg-white shrink-0">5人</button>
+            <button type="button" data-people="6" class="people-chip chip-btn px-3 py-1 rounded-full text-[12px] font-semibold border border-black/10 bg-white shrink-0">6人</button>
+            <button type="button" data-people="8" class="people-chip chip-btn px-3 py-1 rounded-full text-[12px] font-semibold border border-black/10 bg-white shrink-0">8人</button>
+            <button type="button" data-people="10" class="people-chip chip-btn px-3 py-1 rounded-full text-[12px] font-semibold border border-black/10 bg-white shrink-0">10人</button>
+          </div>
+
+          <!-- Split Mode Segmented Control -->
+          <div class="bg-[#E5E5EA]/70 p-1 rounded-xl grid grid-cols-3 gap-1">
+            <button type="button" data-mode="equal" class="mode-btn segmented-btn active py-1.5 text-[12px] font-bold rounded-lg text-[#6C6C70]">均等割り</button>
+            <button type="button" data-mode="weight" class="mode-btn segmented-btn py-1.5 text-[12px] font-bold rounded-lg text-[#6C6C70]">傾斜配分</button>
+            <button type="button" data-mode="custom" class="mode-btn segmented-btn py-1.5 text-[12px] font-bold rounded-lg text-[#6C6C70]">個別金額</button>
+          </div>
+
+          <!-- Rounding Controls -->
+          <div class="flex items-center justify-between gap-2 pt-0.5">
+            <span class="text-[12px] font-semibold text-[#6C6C70] shrink-0">端数処理</span>
+            <div class="flex items-center gap-1.5">
+              <select id="roundUnit" class="bg-[#F5F5F7] rounded-lg px-2.5 py-1.5 text-[12px] font-semibold text-[#1C1C1E] focus:outline-none border border-black/[0.05]">
+                <option value="1">1円単位</option>
+                <option value="10">10円単位</option>
+                <option value="100" selected>100円単位</option>
+                <option value="500">500円単位</option>
+                <option value="1000">1,000円単位</option>
+              </select>
+              <select id="roundDir" class="bg-[#F5F5F7] rounded-lg px-2.5 py-1.5 text-[12px] font-semibold text-[#1C1C1E] focus:outline-none border border-black/[0.05]">
+                <option value="ceil" selected>切り上げ</option>
+                <option value="round">四捨五入</option>
+                <option value="floor">切り捨て</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Dynamic Member List (shown for weight / custom or expandable) -->
+          <div id="memberEditorWrap" class="hidden space-y-2 pt-1 border-t border-black/[0.06]">
+            <div class="flex items-center justify-between">
+              <span class="text-[12px] font-bold text-[#1C1C1E]" id="memberEditorTitle">メンバー別の配分</span>
+              <span id="memberBalanceStatus" class="text-[11px] font-semibold text-[#6C6C70] tabular-nums"></span>
+            </div>
+            <div id="memberList" class="space-y-2"></div>
+          </div>
+
+          <!-- Optional Memo & Deadline -->
+          <div class="grid grid-cols-2 gap-2.5 pt-1">
+            <div class="space-y-1">
+              <label for="payDeadline" class="text-[11px] font-semibold text-[#6C6C70] px-1">支払期限（任意）</label>
+              <input id="payDeadline" type="text" placeholder="例：今週中" class="ios-input w-full px-3 py-2 text-[13px]">
+            </div>
+            <div class="space-y-1">
+              <label for="billMemo" class="text-[11px] font-semibold text-[#6C6C70] px-1">ひとことメモ</label>
+              <input id="billMemo" type="text" placeholder="例：お疲れ様でした！" class="ios-input w-full px-3 py-2 text-[13px]">
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Result & LINE Share Card -->
+        <div class="ios-card p-4 space-y-3.5 border border-[#06C755]/20">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-[#E8F9EE] text-[#06C755] text-[12px] font-bold flex items-center justify-center">3</span>
+              <h2 class="text-[15px] font-bold">精算結果・LINEリンク</h2>
+            </div>
+            <button id="btnSaveHistory" type="button" class="text-[12px] font-semibold text-[#007AFF] hover:bg-[#007AFF]/10 px-2.5 py-1 rounded-full flex items-center gap-1 transition">
+              <i data-lucide="bookmark-plus" class="w-3.5 h-3.5"></i>
+              <span>履歴保存</span>
+            </button>
+          </div>
+
+          <!-- Highlighted Amount Banner -->
+          <div class="rounded-2xl bg-gradient-to-br from-[#1C1C1E] to-[#2C2C2E] text-white p-4 space-y-2">
+            <div class="flex items-baseline justify-between gap-2">
+              <span id="summaryLabel" class="text-[12px] font-medium text-white/75">1人あたりのお支払い</span>
+              <span id="summaryDiffBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white/15 text-white/90 tabular-nums">端数 ±0円</span>
+            </div>
+            <div class="flex items-baseline gap-1.5">
+              <span id="perPersonDisplay" class="text-[36px] font-black tracking-tight tabular-nums leading-none">¥0</span>
+              <span id="perPersonSub" class="text-[13px] text-white/70 font-medium">/ 人</span>
+            </div>
+            <div id="organizerNote" class="text-[11px] text-white/70 leading-snug pt-0.5 border-t border-white/10"></div>
+          </div>
+
+          <!-- PayPay Setting Alert if empty -->
+          <button id="paypayAlertBtn" type="button" class="hidden w-full text-left px-3 py-2.5 rounded-xl bg-[#FFF1F3] border border-[#FF0033]/20 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <i data-lucide="alert-circle" class="w-4 h-4 text-[#FF0033] shrink-0"></i>
+              <span class="text-[12px] font-semibold text-[#FF0033] truncate">PayPay受取リンク未設定（タップして登録）</span>
+            </div>
+            <i data-lucide="chevron-right" class="w-4 h-4 text-[#FF0033] shrink-0"></i>
+          </button>
+
+          <!-- Generated Message Preview -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between px-1">
+              <span class="text-[11px] font-semibold text-[#6C6C70]">LINE送信用メッセージ</span>
+              <button id="btnCopyMessage" type="button" class="text-[11px] font-bold text-[#007AFF] hover:underline flex items-center gap-1">
+                <i data-lucide="copy" class="w-3 h-3"></i>
+                <span>コピー</span>
+              </button>
+            </div>
+            <textarea id="lineMessagePreview" rows="6" readonly class="w-full bg-[#F5F5F7] rounded-xl p-3 text-[12.5px] leading-relaxed text-[#1C1C1E] border border-black/[0.05] resize-none focus:outline-none"></textarea>
+          </div>
+
+          <!-- Primary CTA Buttons -->
+          <div class="space-y-2">
+            <a id="btnLineShare" href="#" target="_blank" rel="noopener noreferrer" class="w-full py-3.5 rounded-2xl bg-[#06C755] hover:bg-[#05B34C] active:scale-[0.99] text-white font-bold text-[15px] flex items-center justify-center gap-2 shadow-sm transition-all">
+              <i data-lucide="send" class="w-4.5 h-4.5"></i>
+              <span>LINEで割り勘メッセージを送る</span>
+            </a>
+
+            <div class="grid grid-cols-2 gap-2">
+              <button id="btnCopyLineUrl" type="button" class="py-2.5 px-3 rounded-xl bg-[#F5F5F7] hover:bg-[#E5E5EA] active:scale-[0.98] text-[#1C1C1E] font-bold text-[12.5px] flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="link" class="w-3.5 h-3.5"></i>
+                <span>LINEリンクをコピー</span>
+              </button>
+              <a id="btnOpenPayPay" href="paypay://" class="py-2.5 px-3 rounded-xl bg-[#FFF1F3] hover:bg-[#FFE3E8] active:scale-[0.98] text-[#FF0033] font-bold text-[12.5px] flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="wallet" class="w-3.5 h-3.5"></i>
+                <span>PayPayを開く</span>
+              </a>
+            </div>
+          </div>
+
+          <!-- Per-person Individual LINE Links (shown in weight/custom mode) -->
+          <div id="individualShareWrap" class="hidden pt-2 border-t border-black/[0.06] space-y-2">
+            <p class="text-[12px] font-bold text-[#1C1C1E]">個別LINE送信リンク</p>
+            <div id="individualShareList" class="space-y-1.5"></div>
+          </div>
+
+          <!-- Transparency Note -->
+          <div class="rounded-xl bg-[#F5F5F7] p-3 text-[11px] text-[#6C6C70] leading-relaxed">
+            <strong class="text-[#1C1C1E]">PayPayリンクの仕組み：</strong>
+            PayPayは個人向けに金額入りの請求URLを自動発行する公開APIを提供していないため、あらかじめ「設定」タブであなたのPayPayマイコードリンクやIDを保存しておくと、毎回自動挿入してLINE送信リンク（<code class="text-[10.5px] bg-black/[0.06] px-1 rounded">line.me/R/share</code>）を生成します。
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= TAB: HISTORY ================= -->
+      <section id="tab-history" class="hidden space-y-3 fade-in">
+        <div class="flex items-center justify-between px-1">
+          <h2 class="text-[15px] font-bold">精算履歴</h2>
+          <button id="btnClearHistory" type="button" class="text-[12px] font-semibold text-[#FF3B30] hover:underline hidden">すべて削除</button>
+        </div>
+        <div id="historyList" class="space-y-2.5"></div>
+      </section>
+
+      <!-- ================= TAB: SETTINGS ================= -->
+      <section id="tab-settings" class="hidden space-y-3.5 fade-in">
+        <div class="ios-card p-4 space-y-3.5">
+          <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-xl bg-[#FFF1F3] text-[#FF0033] flex items-center justify-center">
+              <i data-lucide="wallet" class="w-4.5 h-4.5"></i>
+            </div>
+            <div>
+              <h2 class="text-[15px] font-bold leading-tight">あなたのPayPay情報</h2>
+              <p class="text-[11px] text-[#6C6C70]">この端末のブラウザにのみ保存されます</p>
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <label for="settingOrganizerName" class="text-[11px] font-semibold text-[#6C6C70] px-1">幹事名（表示名）</label>
+            <input id="settingOrganizerName" type="text" placeholder="例：田中" class="ios-input w-full px-3 py-2.5 text-[14px]">
+          </div>
+
+          <div class="space-y-1">
+            <label for="settingPaypayId" class="text-[11px] font-semibold text-[#6C6C70] px-1">PayPay ID（任意）</label>
+            <input id="settingPaypayId" type="text" placeholder="例：tanaka_paypay" class="ios-input w-full px-3 py-2.5 text-[14px]">
+          </div>
+
+          <div class="space-y-1">
+            <label for="settingPaypayUrl" class="text-[11px] font-semibold text-[#6C6C70] px-1">PayPay受取リンク（マイコードのURL）</label>
+            <input id="settingPaypayUrl" type="url" inputmode="url" placeholder="例：https://qr.paypay.ne.jp/xxxxxx" class="ios-input w-full px-3 py-2.5 text-[14px]">
+            <p class="text-[11px] text-[#6C6C70] px-1 leading-relaxed">
+              PayPayアプリ →「アカウント」→「マイコード」→「リンクをコピー」で取得したURLを貼り付けると、LINEメッセージに毎回自動で入ります。
+            </p>
+          </div>
+
+          <button id="btnSaveSettings" type="button" class="w-full py-3 rounded-2xl bg-[#FF0033] hover:bg-[#E6002E] active:scale-[0.99] text-white font-bold text-[14px] transition">
+            設定を保存する
+          </button>
+        </div>
+
+        <div class="ios-card p-4 space-y-2.5">
+          <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-xl bg-[#E8F5FF] text-[#007AFF] flex items-center justify-center">
+              <i data-lucide="smartphone" class="w-4.5 h-4.5"></i>
+            </div>
+            <h2 class="text-[15px] font-bold">iPhoneでアプリとして使う方法</h2>
+          </div>
+          <ol class="text-[12.5px] text-[#3A3A3C] space-y-1.5 list-decimal list-inside leading-relaxed">
+            <li>iPhoneの <strong>Safari</strong> でこのページを開きます。</li>
+            <li>画面下部の <strong>共有ボタン（□に↑）</strong> をタップします。</li>
+            <li><strong>「ホーム画面に追加」</strong> を選ぶと、アプリアイコンからカメラ撮影→LINE精算がすぐ開けます。</li>
+          </ol>
+        </div>
+
+        <div class="ios-card p-4 space-y-2">
+          <h3 class="text-[13px] font-bold text-[#1C1C1E]">プライバシー・注意事項</h3>
+          <p class="text-[11.5px] text-[#6C6C70] leading-relaxed">
+            レシート画像の読み取り（OCR）は端末内のブラウザ上で処理され、外部サーバーへ画像を送信しません。感熱紙のレシートは文字がかすれる場合があるため、自動反映された金額を必ず目視でご確認ください。
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Tab Bar (iOS style) -->
+    <nav class="bottom-nav px-4 pt-2 pb-2" aria-label="メインナビゲーション">
+      <div class="grid grid-cols-3 gap-1">
+        <button type="button" data-tab="calc" class="nav-tab flex flex-col items-center justify-center gap-0.5 py-1 text-[#FF0033]">
+          <i data-lucide="calculator" class="w-5 h-5"></i>
+          <span class="text-[10.5px] font-bold">割り勘</span>
+        </button>
+        <button type="button" data-tab="history" class="nav-tab flex flex-col items-center justify-center gap-0.5 py-1 text-[#8E8E93]">
+          <i data-lucide="history" class="w-5 h-5"></i>
+          <span class="text-[10.5px] font-bold">履歴</span>
+        </button>
+        <button type="button" data-tab="settings" class="nav-tab flex flex-col items-center justify-center gap-0.5 py-1 text-[#8E8E93]">
+          <i data-lucide="settings" class="w-5 h-5"></i>
+          <span class="text-[10.5px] font-bold">PayPay設定</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEYS = {
+        settings: 'warikan_paypay_settings_v1',
+        history: 'warikan_paypay_history_v1'
+      };
+
+      const safeGetStorage = (key, fallback) => {
+        try {
+          const raw = localStorage.getItem(key);
+          return raw ? JSON.parse(raw) : fallback;
+        } catch (e) {
+          return fallback;
+        }
+      };
+
+      const safeSetStorage = (key, value) => {
+        try {
+          localStorage.setItem(key, JSON.stringify(value));
+        } catch (e) {
+          // ignore storage quota / privacy mode errors
+        }
+      };
+
+      const getTodayStr = () => {
+        const d = new Date();
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      };
+
+      const formatYen = (num) => {
+        const n = Math.round(Number(num) || 0);
+        return '¥' + n.toLocaleString('ja-JP');
+      };
+
+      const formatDateJP = (isoStr) => {
+        if (!isoStr) return '';
+        const parts = isoStr.split('-');
+        if (parts.length !== 3) return isoStr;
+        return `${Number(parts[1])}/${Number(parts[2])}`;
+      };
+
+      const defaultSettings = {
+        organizerName: '',
+        paypayId: '',
+        paypayUrl: ''
+      };
+
+      const state = {
+        tab: 'calc',
+        eventName: '忘年会 居酒屋まる',
+        eventDate: getTodayStr(),
+        totalAmount: 18600,
+        discountAmount: 0,
+        servicePercent: 0,
+        peopleCount: 4,
+        mode: 'equal', // 'equal' | 'weight' | 'custom'
+        roundUnit: 100,
+        roundDir: 'ceil', // 'ceil' | 'round' | 'floor'
+        payDeadline: '今週中',
+        billMemo: 'お疲れ様でした！',
+        members: [],
+        settings: Object.assign({}, defaultSettings, safeGetStorage(STORAGE_KEYS.settings, {})),
+        history: safeGetStorage(STORAGE_KEYS.history, [])
+      };
+
+      const WEIGHT_PRESETS = [
+        { label: '多め', value: 1.5 },
+        { label: '普通', value: 1.0 },
+        { label: '少なめ', value: 0.7 },
+        { label: 'ノンアル', value: 0.5 }
+      ];
+
+      function ensureMembers() {
+        const count = Math.max(1, Math.min(50, state.peopleCount));
+        while (state.members.length < count) {
+          const idx = state.members.length;
+          state.members.push({
+            id: 'm_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 6),
+            name: idx === 0 ? (state.settings.organizerName ? `${state.settings.organizerName}（幹事）` : '幹事') : `メンバー${idx}`,
+            weight: 1.0,
+            customAmount: 0,
+            paid: idx === 0
+          });
+        }
+        if (state.members.length > count) {
+          state.members = state.members.slice(0, count);
+        }
+      }
+
+      // Compute adjusted total
+      function getNetTotal() {
+        const base = Math.max(0, Number(state.totalAmount) || 0);
+        const disc = Math.max(0, Number(state.discountAmount) || 0);
+        const svcPct = Math.max(0, Number(state.servicePercent) || 0);
+        const afterDisc = Math.max(0, base - disc);
+        return Math.round(afterDisc * (1 + svcPct / 100));
+      }
+
+      function applyRound(val, unit, dir) {
+        const u = Math.max(1, Number(unit) || 1);
+        if (dir === 'ceil') return Math.ceil(val / u) * u;
+        if (dir === 'floor') return Math.floor(val / u) * u;
+        return Math.round(val / u) * u;
+      }
+
+      function calculateSplit() {
+        ensureMembers();
+        const netTotal = getNetTotal();
+        const count = Math.max(1, state.peopleCount);
+        const results = [];
+
+        if (state.mode === 'equal') {
+          const raw = netTotal / count;
+          const perPerson = applyRound(raw, state.roundUnit, state.roundDir);
+          const collected = perPerson * count;
+          const diff = collected - netTotal;
+          for (let i = 0; i < count; i++) {
+            results.push({
+              ...state.members[i],
+              amount: perPerson
+            });
+          }
+          return { netTotal, rawPerPerson: raw, perPerson, collected, diff, results };
+        }
+
+        if (state.mode === 'weight') {
+          const totalWeight = state.members.reduce((sum, m) => sum + Math.max(0, Number(m.weight) || 0), 0) || 1;
+          let collected = 0;
+          state.members.forEach((m) => {
+            const w = Math.max(0, Number(m.weight) || 0);
+            const raw = netTotal * (w / totalWeight);
+            const amt = applyRound(raw, state.roundUnit, state.roundDir);
+            collected += amt;
+            results.push({ ...m, amount: amt });
+          });
+          const diff = collected - netTotal;
+          return { netTotal, rawPerPerson: netTotal / count, perPerson: results[0]?.amount || 0, collected, diff, results };
+        }
+
+        // custom mode
+        let collected = 0;
+        state.members.forEach((m) => {
+          const amt = Math.max(0, Math.round(Number(m.customAmount) || 0));
+          collected += amt;
+          results.push({ ...m, amount: amt });
+        });
+        const diff = collected - netTotal;
+        return { netTotal, rawPerPerson: netTotal / count, perPerson: results[0]?.amount || 0, collected, diff, results };
+      }
+
+      function buildLineMessage(split, specificMember = null) {
+        const title = (state.eventName || 'お会計').trim();
+        const dateLabel = formatDateJP(state.eventDate);
+        const header = dateLabel ? `【${title}（${dateLabel}）】の割り勘です` : `【${title}】の割り勘です`;
+
+        const lines = [header];
+        lines.push(`合計：${formatYen(split.netTotal)}（${state.peopleCount}人）`);
+
+        if (specificMember) {
+          lines.push(`対象：${specificMember.name}`);
+          lines.push(`お支払い額：${formatYen(specificMember.amount)}`);
+        } else if (state.mode === 'equal') {
+          lines.push(`1人あたり：${formatYen(split.perPerson)}`);
+        } else {
+          lines.push('');
+          lines.push('▼ 個別のお支払い額');
+          split.results.forEach((m) => {
+            lines.push(`・${m.name}：${formatYen(m.amount)}`);
+          });
+        }
+
+        if (state.settings.paypayUrl || state.settings.paypayId) {
+          lines.push('');
+          lines.push('▼ PayPayでのお支払い先');
+          if (state.settings.paypayUrl) {
+            lines.push(state.settings.paypayUrl.trim());
+          }
+          if (state.settings.paypayId) {
+            lines.push(`PayPay ID：${state.settings.paypayId.trim()}`);
+          }
+          if (state.settings.organizerName) {
+            lines.push(`（幹事：${state.settings.organizerName.trim()}）`);
+          }
+        } else {
+          lines.push('');
+          lines.push('※ PayPayまたは手渡しでお願いします');
+        }
+
+        if (state.payDeadline && state.payDeadline.trim()) {
+          lines.push(`期限：${state.payDeadline.trim()}`);
+        }
+        if (state.billMemo && state.billMemo.trim()) {
+          lines.push('');
+          lines.push(state.billMemo.trim());
+        }
+
+        return lines.join('\n');
+      }
+
+      function buildLineShareUrl(text) {
+        return `https://line.me/R/share?text=${encodeURIComponent(text)}`;
+      }
+
+      // Toast helper
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.classList.remove('show');
+        }, 2200);
+      }
+
+      function copyText(text, successMsg = 'コピーしました') {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => {
+            showToast(successMsg);
+          }).catch(() => fallbackCopy(text, successMsg));
+        } else {
+          fallbackCopy(text, successMsg);
+        }
+      }
+
+      function fallbackCopy(text, successMsg) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast(successMsg);
+        } catch (e) {
+          showToast('コピーできませんでした');
+        }
+        document.body.removeChild(ta);
+      }
+
+      // Render member rows for weight/custom modes
+      function renderMembers(split) {
+        const wrap = document.getElementById('memberEditorWrap');
+        const list = document.getElementById('memberList');
+        const title = document.getElementById('memberEditorTitle');
+        const status = document.getElementById('memberBalanceStatus');
+
+        if (state.mode === 'equal') {
+          wrap.classList.add('hidden');
+          return;
+        }
+        wrap.classList.remove('hidden');
+        title.textContent = state.mode === 'weight' ? 'メンバー別の重み（傾斜配分）' : 'メンバー別の金額（個別入力）';
+
+        if (split.diff === 0) {
+          status.textContent = 'ぴったり一致 ✓';
+          status.className = 'text-[11px] font-bold text-[#06C755] tabular-nums';
+        } else {
+          const sign = split.diff > 0 ? '+' : '';
+          status.textContent = `合計との差 ${sign}${formatYen(split.diff)}`;
+          status.className = 'text-[11px] font-bold text-[#FF9500] tabular-nums';
+        }
+
+        list.innerHTML = '';
+        split.results.forEach((m, idx) => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center gap-2 p-2.5 rounded-xl bg-[#F5F5F7]';
+
+          if (state.mode === 'weight') {
+            const presetOptions = WEIGHT_PRESETS.map((p) => {
+              const selected = Math.abs(Number(m.weight) - p.value) < 0.01 ? 'selected' : '';
+              return `<option value="${p.value}" ${selected}>${p.label} (×${p.value})</option>`;
+            }).join('');
+
+            row.innerHTML = `
+              <input type="text" data-member-idx="${idx}" data-field="name" value="${escapeHtml(m.name)}" class="flex-1 min-w-0 bg-white rounded-lg px-2.5 py-1.5 text-[13px] font-semibold border border-black/[0.06] focus:outline-none focus:border-[#FF0033]">
+              <select data-member-idx="${idx}" data-field="weight" class="bg-white rounded-lg px-2 py-1.5 text-[12px] font-semibold border border-black/[0.06] focus:outline-none focus:border-[#FF0033]">
+                ${presetOptions}
+                ${!WEIGHT_PRESETS.some((p) => Math.abs(Number(m.weight) - p.value) < 0.01) ? `<option value="${m.weight}" selected>×${m.weight}</option>` : ''}
+              </select>
+              <span class="w-18 text-right text-[13px] font-extrabold tabular-nums text-[#1C1C1E] shrink-0">${formatYen(m.amount)}</span>
+            `;
+          } else {
+            row.innerHTML = `
+              <input type="text" data-member-idx="${idx}" data-field="name" value="${escapeHtml(m.name)}" class="flex-1 min-w-0 bg-white rounded-lg px-2.5 py-1.5 text-[13px] font-semibold border border-black/[0.06] focus:outline-none focus:border-[#FF0033]">
+              <div class="relative w-28 shrink-0">
+                <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[12px] font-bold text-[#6C6C70]">¥</span>
+                <input type="number" inputmode="numeric" min="0" data-member-idx="${idx}" data-field="customAmount" value="${m.customAmount || 0}" class="w-full bg-white rounded-lg pl-6 pr-2 py-1.5 text-right text-[13px] font-bold tabular-nums border border-black/[0.06] focus:outline-none focus:border-[#FF0033]">
+              </div>
+            `;
+          }
+          list.appendChild(row);
+        });
+
+        list.querySelectorAll('input, select').forEach((el) => {
+          el.addEventListener('change', (e) => {
+            const idx = Number(e.target.dataset.memberIdx);
+            const field = e.target.dataset.field;
+            if (!state.members[idx]) return;
+            if (field === 'name') state.members[idx].name = e.target.value;
+            if (field === 'weight') state.members[idx].weight = Number(e.target.value);
+            if (field === 'customAmount') state.members[idx].customAmount = Math.max(0, Number(e.target.value) || 0);
+            updateUI();
+          });
+        });
+      }
+
+      function renderIndividualShares(split) {
+        const wrap = document.getElementById('individualShareWrap');
+        const list = document.getElementById('individualShareList');
+        if (state.mode === 'equal') {
+          wrap.classList.add('hidden');
+          return;
+        }
+        wrap.classList.remove('hidden');
+        list.innerHTML = '';
+
+        split.results.forEach((m, idx) => {
+          const msg = buildLineMessage(split, m);
+          const url = buildLineShareUrl(msg);
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#F5F5F7]';
+          row.innerHTML = `
+            <div class="min-w-0 flex items-center gap-2">
+              <button type="button" data-paid-idx="${idx}" class="w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition ${m.paid ? 'bg-[#06C755] border-[#06C755] text-white' : 'bg-white border-black/20 text-transparent'}" title="支払済み切り替え">
+                <i data-lucide="check" class="w-3 h-3"></i>
+              </button>
+              <div class="min-w-0">
+                <p class="text-[13px] font-bold truncate ${m.paid ? 'line-through text-[#8E8E93]' : ''}">${escapeHtml(m.name)}</p>
+                <p class="text-[12px] font-extrabold text-[#1C1C1E] tabular-nums">${formatYen(m.amount)}</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" data-copy-idx="${idx}" class="px-2.5 py-1.5 rounded-lg bg-white border border-black/[0.08] text-[11px] font-bold text-[#1C1C1E] hover:bg-[#EAEAEF]">コピー</button>
+              <a href="${url}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg bg-[#06C755] text-white text-[11px] font-bold hover:bg-[#05B34C]">LINE送信</a>
+            </div>
+          `;
+          list.appendChild(row);
+        });
+
+        list.querySelectorAll('[data-paid-idx]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.dataset.paidIdx);
+            if (state.members[idx]) {
+              state.members[idx].paid = !state.members[idx].paid;
+              updateUI();
+            }
+          });
+        });
+
+        list.querySelectorAll('[data-copy-idx]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.dataset.copyIdx);
+            const m = split.results[idx];
+            if (m) copyText(buildLineMessage(split, m), `${m.name}のメッセージを作成・コピーしました`);
+          });
+        });
+
+        if (window.lucide) lucide.createIcons({ root: list });
+      }
+
+      function renderHistory() {
+        const list = document.getElementById('historyList');
+        const clearBtn = document.getElementById('btnClearHistory');
+        if (!state.history.length) {
+          clearBtn.classList.add('hidden');
+          list.innerHTML = `
+            <div class="ios-card p-8 text-center space-y-2">
+              <div class="w-12 h-12 rounded-2xl bg-[#F5F5F7] flex items-center justify-center mx-auto text-[#8E8E93]">
+                <i data-lucide="inbox" class="w-6 h-6"></i>
+              </div>
+              <p class="text-[14px] font-bold text-[#1C1C1E]">保存された履歴はありません</p>
+              <p class="text-[12px] text-[#6C6C70]">割り勘画面の「履歴保存」を押すとここに記録されます</p>
+            </div>
+          `;
+          if (window.lucide) lucide.createIcons({ root: list });
+          return;
+        }
+
+        clearBtn.classList.remove('hidden');
+        list.innerHTML = '';
+        state.history.forEach((item, idx) => {
+          const card = document.createElement('div');
+          card.className = 'ios-card p-3.5 space-y-2';
+          card.innerHTML = `
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-[14px] font-bold text-[#1C1C1E] truncate">${escapeHtml(item.eventName || 'お会計')}</p>
+                <p class="text-[11px] text-[#6C6C70] tabular-nums">${formatDateJP(item.eventDate)} ・ ${item.peopleCount}人 ・ 合計 ${formatYen(item.netTotal)}</p>
+              </div>
+              <span class="text-[15px] font-black text-[#FF0033] tabular-nums shrink-0">${formatYen(item.perPerson)}<span class="text-[10px] font-semibold text-[#6C6C70]">${item.mode === 'equal' ? '/人' : '〜'}</span></span>
+            </div>
+            <div class="flex items-center gap-2 pt-1">
+              <button type="button" data-restore-idx="${idx}" class="flex-1 py-2 rounded-xl bg-[#F5F5F7] hover:bg-[#EAEAEF] text-[12px] font-bold text-[#1C1C1E]">読み込む</button>
+              <a href="${buildLineShareUrl(item.message)}" target="_blank" rel="noopener noreferrer" class="flex-1 py-2 rounded-xl bg-[#06C755] hover:bg-[#05B34C] text-center text-[12px] font-bold text-white">LINEで再送</a>
+              <button type="button" data-delete-idx="${idx}" class="p-2 rounded-xl bg-[#F5F5F7] hover:bg-[#FFE3E8] text-[#8E8E93] hover:text-[#FF3B30]" aria-label="削除">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+          `;
+          list.appendChild(card);
+        });
+
+        list.querySelectorAll('[data-restore-idx]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const item = state.history[Number(btn.dataset.restoreIdx)];
+            if (!item) return;
+            state.eventName = item.eventName || '';
+            state.eventDate = item.eventDate || getTodayStr();
+            state.totalAmount = item.totalAmount || 0;
+            state.discountAmount = item.discountAmount || 0;
+            state.servicePercent = item.servicePercent || 0;
+            state.peopleCount = item.peopleCount || 2;
+            state.mode = item.mode || 'equal';
+            state.roundUnit = item.roundUnit || 100;
+            state.roundDir = item.roundDir || 'ceil';
+            state.payDeadline = item.payDeadline || '';
+            state.billMemo = item.billMemo || '';
+            state.members = Array.isArray(item.members) ? item.members.map((m) => ({ ...m })) : [];
+            syncInputsFromState();
+            switchTab('calc');
+            updateUI();
+            showToast('履歴を読み込みました');
+          });
+        });
+
+        list.querySelectorAll('[data-delete-idx]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.dataset.deleteIdx);
+            state.history.splice(idx, 1);
+            safeSetStorage(STORAGE_KEYS.history, state.history);
+            renderHistory();
+            showToast('履歴を削除しました');
+          });
+        });
+
+        if (window.lucide) lucide.createIcons({ root: list });
+      }
+
+      function escapeHtml(str) {
+        return String(str || '').replace(/[&<>"']/g, (s) => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[s]));
+      }
+
+      function syncInputsFromState() {
+        document.getElementById('eventName').value = state.eventName;
+        document.getElementById('eventDate').value = state.eventDate;
+        document.getElementById('totalAmount').value = state.totalAmount || '';
+        document.getElementById('discountAmount').value = state.discountAmount || '';
+        document.getElementById('servicePercent').value = state.servicePercent || '';
+        document.getElementById('peopleCount').value = state.peopleCount;
+        document.getElementById('roundUnit').value = String(state.roundUnit);
+        document.getElementById('roundDir').value = state.roundDir;
+        document.getElementById('payDeadline').value = state.payDeadline;
+        document.getElementById('billMemo').value = state.billMemo;
+
+        document.getElementById('settingOrganizerName').value = state.settings.organizerName || '';
+        document.getElementById('settingPaypayId').value = state.settings.paypayId || '';
+        document.getElementById('settingPaypayUrl').value = state.settings.paypayUrl || '';
+      }
+
+      function updateUI() {
+        const split = calculateSplit();
+
+        document.getElementById('netTotalHint').textContent = `実質合計 ${formatYen(split.netTotal)}`;
+
+        const hasAdjust = (Number(state.discountAmount) > 0) || (Number(state.servicePercent) > 0);
+        document.getElementById('adjustBadge').classList.toggle('hidden', !hasAdjust);
+
+        // People chips active state
+        document.querySelectorAll('.people-chip').forEach((chip) => {
+          chip.classList.toggle('active', Number(chip.dataset.people) === state.peopleCount);
+        });
+
+        // Mode segmented buttons
+        document.querySelectorAll('.mode-btn').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.mode === state.mode);
+        });
+
+        // Summary card
+        const summaryLabel = document.getElementById('summaryLabel');
+        const perPersonDisplay = document.getElementById('perPersonDisplay');
+        const perPersonSub = document.getElementById('perPersonSub');
+        const diffBadge = document.getElementById('summaryDiffBadge');
+        const organizerNote = document.getElementById('organizerNote');
+
+        if (state.mode === 'equal') {
+          summaryLabel.textContent = '1人あたりのお支払い';
+          perPersonDisplay.textContent = formatYen(split.perPerson);
+          perPersonSub.textContent = `/ 人（×${state.peopleCount}）`;
+        } else {
+          summaryLabel.textContent = '集金予定合計';
+          perPersonDisplay.textContent = formatYen(split.collected);
+          perPersonSub.textContent = `（対象 ${formatYen(split.netTotal)}）`;
+        }
+
+        if (split.diff === 0) {
+          diffBadge.textContent = '端数 ±0円';
+          organizerNote.textContent = 'お会計金額とぴったり一致しています。';
+        } else if (split.diff > 0) {
+          diffBadge.textContent = `余り +${formatYen(split.diff)}`;
+          organizerNote.textContent = state.mode === 'equal'
+            ? `幹事の自己負担は ${formatYen(Math.max(0, split.perPerson - split.diff))} になります（余り ${formatYen(split.diff)} を調整）。`
+            : `合計より ${formatYen(split.diff)} 多く集まります。`;
+        } else {
+          diffBadge.textContent = `不足 ${formatYen(Math.abs(split.diff))}`;
+          organizerNote.textContent = state.mode === 'equal'
+            ? `幹事の自己負担は ${formatYen(split.perPerson + Math.abs(split.diff))} になります（不足 ${formatYen(Math.abs(split.diff))} を負担）。`
+            : `合計まであと ${formatYen(Math.abs(split.diff))} 不足しています。`;
+        }
+
+        // PayPay warning banner
+        const hasPayPay = Boolean((state.settings.paypayUrl || '').trim() || (state.settings.paypayId || '').trim());
+        document.getElementById('paypayAlertBtn').classList.toggle('hidden', hasPayPay);
+
+        // LINE message & link
+        const msg = buildLineMessage(split);
+        document.getElementById('lineMessagePreview').value = msg;
+        document.getElementById('btnLineShare').href = buildLineShareUrl(msg);
+
+        renderMembers(split);
+        renderIndividualShares(split);
+      }
+
+      function switchTab(tabName) {
+        state.tab = tabName;
+        ['calc', 'history', 'settings'].forEach((t) => {
+          document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tabName);
+        });
+        document.querySelectorAll('.nav-tab').forEach((btn) => {
+          const active = btn.dataset.tab === tabName;
+          btn.classList.toggle('text-[#FF0033]', active);
+          btn.classList.toggle('text-[#8E8E93]', !active);
+        });
+        if (tabName === 'history') renderHistory();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      // ================= OCR LOGIC =================
+      function extractReceiptInfo(text) {
+        const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        let storeName = '';
+        let dateStr = '';
+        const candidates = [];
+
+        // Store name heuristic: first reasonable non-numeric line
+        for (const line of lines.slice(0, 6)) {
+          if (line.length >= 2 && !/^\d{2,4}[\/\-年]/.test(line) && !/^(領収書|レシート|お買い上げ|TEL|電話)/i.test(line)) {
+            storeName = line.slice(0, 24);
+            break;
+          }
+        }
+
+        // Date heuristic
+        const dateMatch = text.match(/(20\d{2})\s*[\/\-年]\s*(\d{1,2})\s*[\/\-月]\s*(\d{1,2})/);
+        if (dateMatch) {
+          dateStr = `${dateMatch[1]}-${String(dateMatch[2]).padStart(2, '0')}-${String(dateMatch[3]).padStart(2, '0')}`;
+        }
+
+        // Amount heuristic: prioritize lines containing 合計 / 計 / お買い上げ / TOTAL
+        const keywordRegex = /(合\s*計|お\s*計|ご\s*請\s*求|総\s*額|小\s*計|TOTAL|合計金額|税込)/i;
+        const excludeRegex = /(お\s*預|お\s*釣|釣\s*銭|ポイント|TEL|電話|登録|番号|税率|外税|内税|\d{4,}-\d)/i;
+
+        lines.forEach((line) => {
+          if (excludeRegex.test(line)) return;
+          const matches = line.match(/[¥￥]?\s*(\d{1,3}(?:,\d{3})+|\d{3,7})\s*円?/g);
+          if (!matches) return;
+          const isPriority = keywordRegex.test(line);
+          matches.forEach((m) => {
+            const val = parseInt(m.replace(/[^\d]/g, ''), 10);
+            if (val >= 100 && val <= 1000000) {
+              candidates.push({ value: val, priority: isPriority, label: line.slice(0, 20) });
+            }
+          });
+        });
+
+        // Deduplicate & sort (priority first, then highest amount)
+        const map = new Map();
+        candidates.forEach((c) => {
+          const prev = map.get(c.value);
+          if (!prev || (c.priority && !prev.priority)) map.set(c.value, c);
+        });
+        const sorted = Array.from(map.values()).sort((a, b) => {
+          if (a.priority !== b.priority) return b.priority - a.priority;
+          return b.value - a.value;
+        }).slice(0, 6);
+
+        return { storeName, dateStr, candidates: sorted, raw: text };
+      }
+
+      async function handleReceiptFile(file) {
+        if (!file) return;
+        const statusWrap = document.getElementById('ocrStatusWrap');
+        const preview = document.getElementById('receiptPreview');
+        const statusText = document.getElementById('ocrStatusText');
+        const percentEl = document.getElementById('ocrPercent');
+        const bar = document.getElementById('ocrProgressBar');
+        const hint = document.getElementById('ocrHint');
+        const candWrap = document.getElementById('ocrCandidatesWrap');
+        const candList = document.getElementById('ocrCandidates');
+        const toggleRaw = document.getElementById('btnToggleRawOcr');
+        const rawEl = document.getElementById('rawOcrText');
+
+        statusWrap.classList.remove('hidden');
+        candWrap.classList.add('hidden');
+        toggleRaw.classList.add('hidden');
+        rawEl.classList.add('hidden');
+        hint.textContent = '';
+
+        // Show image preview immediately
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          preview.src = e.target.result;
+          preview.classList.remove('hidden');
+        };
+        reader.readAsDataURL(file);
+
+        if (!window.Tesseract || typeof window.Tesseract.recognize !== 'function') {
+          statusText.textContent = 'OCRライブラリを読み込めませんでした';
+          percentEl.textContent = '—';
+          bar.style.width = '100%';
+          hint.textContent = 'ネット接続をご確認のうえ、下の金額欄へ直接入力してください。';
+          return;
+        }
+
+        statusText.textContent = 'レシートを解析中...';
+        percentEl.textContent = '10%';
+        bar.style.width = '10%';
+
+        try {
+          const result = await window.Tesseract.recognize(file, 'jpn+eng', {
+            logger: (m) => {
+              if (m.status === 'recognizing text') {
+                const pct = Math.min(99, Math.round((m.progress || 0) * 100));
+                statusText.textContent = '文字を読み取っています...';
+                percentEl.textContent = pct + '%';
+                bar.style.width = Math.max(15, pct) + '%';
+              } else if (m.status === 'loading language traineddata') {
+                statusText.textContent = '日本語データを読み込み中...';
+                percentEl.textContent = '25%';
+                bar.style.width = '25%';
+              }
+            }
+          });
+
+          const text = result?.data?.text || '';
+          const info = extractReceiptInfo(text);
+
+          bar.style.width = '100%';
+          percentEl.textContent = '100%';
+          statusText.textContent = '読み取り完了';
+
+          rawEl.textContent = text || '（テキストが検出されませんでした）';
+          toggleRaw.classList.remove('hidden');
+
+          if (info.storeName && !state.eventName) {
+            state.eventName = info.storeName;
+            document.getElementById('eventName').value = info.storeName;
+          }
+          if (info.dateStr) {
+            state.eventDate = info.dateStr;
+            document.getElementById('eventDate').value = info.dateStr;
+          }
+
+          if (info.candidates.length > 0) {
+            state.totalAmount = info.candidates[0].value;
+            document.getElementById('totalAmount').value = info.candidates[0].value;
+            hint.textContent = `合計候補 ${formatYen(info.candidates[0].value)} を自動反映しました。違う場合は下の候補をタップするか手修正してください。`;
+
+            candList.innerHTML = '';
+            info.candidates.forEach((c, i) => {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = `px-2.5 py-1 rounded-full text-[12px] font-bold tabular-nums border transition ${i === 0 ? 'bg-[#FF0033] text-white border-[#FF0033]' : 'bg-white text-[#1C1C1E] border-black/10 hover:bg-[#EAEAEF]'}`;
+              btn.textContent = formatYen(c.value) + (c.priority ? ' ★' : '');
+              btn.addEventListener('click', () => {
+                state.totalAmount = c.value;
+                document.getElementById('totalAmount').value = c.value;
+                updateUI();
+                showToast(`${formatYen(c.value)} を反映しました`);
+              });
+              candList.appendChild(btn);
+            });
+            candWrap.classList.remove('hidden');
+            showToast(`金額 ${formatYen(info.candidates[0].value)} を検出しました`);
+          } else {
+            hint.textContent = '合計金額を自動特定できませんでした。レシートを見ながら金額欄に入力してください。';
+          }
+          updateUI();
+        } catch (err) {
+          statusText.textContent = '読み取りに失敗しました';
+          percentEl.textContent = '!';
+          bar.style.width = '100%';
+          hint.textContent = '画像が見えにくいか通信環境の影響です。金額欄へ直接入力できます。';
+        }
+      }
+
+      // ================= EVENT BINDINGS =================
+      function bindEvents() {
+        // Tab navigation
+        document.querySelectorAll('.nav-tab').forEach((btn) => {
+          btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+        });
+
+        // PayPay alert shortcut
+        document.getElementById('paypayAlertBtn').addEventListener('click', () => switchTab('settings'));
+
+        // File inputs
+        document.getElementById('inputCamera').addEventListener('change', (e) => {
+          if (e.target.files?.[0]) handleReceiptFile(e.target.files[0]);
+          e.target.value = '';
+        });
+        document.getElementById('inputGallery').addEventListener('change', (e) => {
+          if (e.target.files?.[0]) handleReceiptFile(e.target.files[0]);
+          e.target.value = '';
+        });
+
+        // Toggle raw OCR
+        document.getElementById('btnToggleRawOcr').addEventListener('click', () => {
+          document.getElementById('rawOcrText').classList.toggle('hidden');
+        });
+
+        // Sample receipt button
+        document.getElementById('btnSampleReceipt').addEventListener('click', () => {
+          state.eventName = '居酒屋 鳥よし 新橋店';
+          state.eventDate = getTodayStr();
+          state.totalAmount = 21450;
+          state.discountAmount = 1000;
+          state.servicePercent = 0;
+          state.peopleCount = 5;
+          state.mode = 'equal';
+          state.roundUnit = 100;
+          state.roundDir = 'ceil';
+          state.payDeadline = '今週末まで';
+          state.billMemo = '昨日はありがとうございました！';
+          state.members = [];
+          syncInputsFromState();
+          updateUI();
+          showToast('サンプルレシートを入力しました');
+        });
+
+        // Reset button
+        document.getElementById('btnReset').addEventListener('click', () => {
+          state.eventName = '';
+          state.eventDate = getTodayStr();
+          state.totalAmount = 0;
+          state.discountAmount = 0;
+          state.servicePercent = 0;
+          state.peopleCount = 4;
+          state.mode = 'equal';
+          state.payDeadline = '';
+          state.billMemo = '';
+          state.members = [];
+          document.getElementById('ocrStatusWrap').classList.add('hidden');
+          syncInputsFromState();
+          updateUI();
+          showToast('入力をリセットしました');
+        });
+
+        // Inputs
+        document.getElementById('eventName').addEventListener('input', (e) => {
+          state.eventName = e.target.value;
+          updateUI();
+        });
+        document.getElementById('eventDate').addEventListener('change', (e) => {
+          state.eventDate = e.target.value;
+          updateUI();
+        });
+        document.getElementById('totalAmount').addEventListener('input', (e) => {
+          state.totalAmount = Math.max(0, Number(e.target.value) || 0);
+          updateUI();
+        });
+        document.getElementById('discountAmount').addEventListener('input', (e) => {
+          state.discountAmount = Math.max(0, Number(e.target.value) || 0);
+          updateUI();
+        });
+        document.getElementById('servicePercent').addEventListener('input', (e) => {
+          state.servicePercent = Math.max(0, Number(e.target.value) || 0);
+          updateUI();
+        });
+
+        // Toggle adjustments
+        document.getElementById('btnToggleAdjust').addEventListener('click', () => {
+          const panel = document.getElementById('adjustPanel');
+          const chevron = document.getElementById('adjustChevron');
+          panel.classList.toggle('hidden');
+          chevron.classList.toggle('rotate-180');
+        });
+
+        // People stepper & input
+        document.getElementById('btnPeopleMinus').addEventListener('click', () => {
+          state.peopleCount = Math.max(1, state.peopleCount - 1);
+          document.getElementById('peopleCount').value = state.peopleCount;
+          updateUI();
+        });
+        document.getElementById('btnPeoplePlus').addEventListener('click', () => {
+          state.peopleCount = Math.min(50, state.peopleCount + 1);
+          document.getElementById('peopleCount').value = state.peopleCount;
+          updateUI();
+        });
+        document.getElementById('peopleCount').addEventListener('input', (e) => {
+          const val = parseInt(e.target.value, 10);
+          if (!isNaN(val)) {
+            state.peopleCount = Math.max(1, Math.min(50, val));
+            updateUI();
+          }
+        });
+        document.querySelectorAll('.people-chip').forEach((chip) => {
+          chip.addEventListener('click', () => {
+            state.peopleCount = Number(chip.dataset.people);
+            document.getElementById('peopleCount').value = state.peopleCount;
+            updateUI();
+          });
+        });
+
+        // Mode switcher
+        document.querySelectorAll('.mode-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const nextMode = btn.dataset.mode;
+            if (nextMode === 'custom' && state.mode !== 'custom') {
+              // Seed custom amounts from current equal split so it's immediately sensible
+              ensureMembers();
+              const split = calculateSplit();
+              state.members.forEach((m, i) => {
+                m.customAmount = split.results[i]?.amount || 0;
+              });
+            }
+            state.mode = nextMode;
+            updateUI();
+          });
+        });
+
+        // Rounding selects
+        document.getElementById('roundUnit').addEventListener('change', (e) => {
+          state.roundUnit = Number(e.target.value);
+          updateUI();
+        });
+        document.getElementById('roundDir').addEventListener('change', (e) => {
+          state.roundDir = e.target.value;
+          updateUI();
+        });
+
+        // Memo & Deadline
+        document.getElementById('payDeadline').addEventListener('input', (e) => {
+          state.payDeadline = e.target.value;
+          updateUI();
+        });
+        document.getElementById('billMemo').addEventListener('input', (e) => {
+          state.billMemo = e.target.value;
+          updateUI();
+        });
+
+        // Copy message & LINE URL
+        document.getElementById('btnCopyMessage').addEventListener('click', () => {
+          copyText(document.getElementById('lineMessagePreview').value, 'メッセージをコピーしました');
+        });
+        document.getElementById('btnCopyLineUrl').addEventListener('click', () => {
+          const url = buildLineShareUrl(document.getElementById('lineMessagePreview').value);
+          copyText(url, 'LINE送信リンクをコピーしました');
+        });
+
+        // Save history
+        document.getElementById('btnSaveHistory').addEventListener('click', () => {
+          const split = calculateSplit();
+          const entry = {
+            id: 'h_' + Date.now(),
+            savedAt: new Date().toISOString(),
+            eventName: state.eventName || 'お会計',
+            eventDate: state.eventDate,
+            totalAmount: state.totalAmount,
+            discountAmount: state.discountAmount,
+            servicePercent: state.servicePercent,
+            netTotal: split.netTotal,
+            peopleCount: state.peopleCount,
+            mode: state.mode,
+            roundUnit: state.roundUnit,
+            roundDir: state.roundDir,
+            perPerson: state.mode === 'equal' ? split.perPerson : (split.results[0]?.amount || 0),
+            payDeadline: state.payDeadline,
+            billMemo: state.billMemo,
+            members: state.members.map((m) => ({ ...m })),
+            message: buildLineMessage(split)
+          };
+          state.history.unshift(entry);
+          if (state.history.length > 30) state.history = state.history.slice(0, 30);
+          safeSetStorage(STORAGE_KEYS.history, state.history);
+          showToast('履歴に保存しました');
+        });
+
+        // Clear history
+        document.getElementById('btnClearHistory').addEventListener('click', () => {
+          state.history = [];
+          safeSetStorage(STORAGE_KEYS.history, state.history);
+          renderHistory();
+          showToast('履歴をすべて削除しました');
+        });
+
+        // Save settings
+        document.getElementById('btnSaveSettings').addEventListener('click', () => {
+          state.settings = {
+            organizerName: document.getElementById('settingOrganizerName').value.trim(),
+            paypayId: document.getElementById('settingPaypayId').value.trim(),
+            paypayUrl: document.getElementById('settingPaypayUrl').value.trim()
+          };
+          safeSetStorage(STORAGE_KEYS.settings, state.settings);
+          updateUI();
+          showToast('PayPay設定を保存しました');
+          switchTab('calc');
+        });
+      }
+
+      // Initialize
+      syncInputsFromState();
+      bindEvents();
+      updateUI();
+      if (window.lucide) lucide.createIcons();
+    })();
+  </script>
+</body>
+</html>
