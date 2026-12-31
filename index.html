@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="割り勘Pay">
-  <title>割り勘Pay — レシートからPayPay × LINE精算</title>
+  <title>割り勘Pay — レシートからことら送金・PayPay × LINE精算</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
@@ -181,7 +181,7 @@
           </div>
           <div class="min-w-0">
             <h1 class="text-[17px] font-bold tracking-tight leading-tight text-[#1C1C1E] truncate">割り勘Pay</h1>
-            <p class="text-[11px] text-[#6C6C70] leading-tight">レシート → PayPay × LINE精算</p>
+            <p class="text-[11px] text-[#6C6C70] leading-tight">レシート → ことら・PayPay × LINE精算</p>
           </div>
         </div>
         <button id="btnReset" type="button" class="text-[12px] font-semibold text-[#6C6C70] hover:text-[#FF0033] bg-white px-3 py-1.5 rounded-full border border-black/[0.06] flex items-center gap-1 shrink-0 transition-colors">
@@ -400,14 +400,40 @@
             <div id="organizerNote" class="text-[11px] text-white/70 leading-snug pt-0.5 border-t border-white/10"></div>
           </div>
 
-          <!-- PayPay Setting Alert if empty -->
-          <button id="paypayAlertBtn" type="button" class="hidden w-full text-left px-3 py-2.5 rounded-xl bg-[#FFF1F3] border border-[#FF0033]/20 flex items-center justify-between gap-2">
+          <!-- Payment Method Switcher -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between px-1">
+              <span class="text-[11px] font-semibold text-[#6C6C70]">案内する受取方法</span>
+              <button type="button" id="btnGoSettingsInline" class="text-[11px] font-semibold text-[#007AFF] hover:underline">受取先を編集</button>
+            </div>
+            <div class="bg-[#E5E5EA]/70 p-1 rounded-xl grid grid-cols-4 gap-1">
+              <button type="button" data-pay-method="all" class="pay-method-btn segmented-btn active py-1.5 text-[11.5px] font-bold rounded-lg text-[#6C6C70]">すべて</button>
+              <button type="button" data-pay-method="cotra" class="pay-method-btn segmented-btn py-1.5 text-[11.5px] font-bold rounded-lg text-[#6C6C70]">ことら</button>
+              <button type="button" data-pay-method="paypay" class="pay-method-btn segmented-btn py-1.5 text-[11.5px] font-bold rounded-lg text-[#6C6C70]">PayPay</button>
+              <button type="button" data-pay-method="other" class="pay-method-btn segmented-btn py-1.5 text-[11.5px] font-bold rounded-lg text-[#6C6C70]">その他</button>
+            </div>
+          </div>
+
+          <!-- Payment Setting Alert if empty -->
+          <button id="paymentAlertBtn" type="button" class="hidden w-full text-left px-3 py-2.5 rounded-xl bg-[#FFF1F3] border border-[#FF0033]/20 flex items-center justify-between gap-2">
             <div class="flex items-center gap-2 min-w-0">
               <i data-lucide="alert-circle" class="w-4 h-4 text-[#FF0033] shrink-0"></i>
-              <span class="text-[12px] font-semibold text-[#FF0033] truncate">PayPay受取リンク未設定（タップして登録）</span>
+              <span class="text-[12px] font-semibold text-[#FF0033] truncate">受取先が未設定です（タップして登録）</span>
             </div>
             <i data-lucide="chevron-right" class="w-4 h-4 text-[#FF0033] shrink-0"></i>
           </button>
+
+          <!-- One-Tap Copy Panel -->
+          <div id="quickCopyWrap" class="rounded-xl bg-[#F5F5F7] p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-[#1C1C1E] flex items-center gap-1">
+                <i data-lucide="clipboard-copy" class="w-3.5 h-3.5 text-[#007AFF]"></i>
+                ワンタップコピー（貼付用）
+              </span>
+              <span class="text-[10.5px] text-[#6C6C70]">タップで即コピー</span>
+            </div>
+            <div id="quickCopyButtons" class="flex flex-wrap gap-1.5"></div>
+          </div>
 
           <!-- Generated Message Preview -->
           <div class="space-y-1.5">
@@ -415,10 +441,10 @@
               <span class="text-[11px] font-semibold text-[#6C6C70]">LINE送信用メッセージ</span>
               <button id="btnCopyMessage" type="button" class="text-[11px] font-bold text-[#007AFF] hover:underline flex items-center gap-1">
                 <i data-lucide="copy" class="w-3 h-3"></i>
-                <span>コピー</span>
+                <span>全文コピー</span>
               </button>
             </div>
-            <textarea id="lineMessagePreview" rows="6" readonly class="w-full bg-[#F5F5F7] rounded-xl p-3 text-[12.5px] leading-relaxed text-[#1C1C1E] border border-black/[0.05] resize-none focus:outline-none"></textarea>
+            <textarea id="lineMessagePreview" rows="7" readonly class="w-full bg-[#F5F5F7] rounded-xl p-3 text-[12.5px] leading-relaxed text-[#1C1C1E] border border-black/[0.05] resize-none focus:outline-none"></textarea>
           </div>
 
           <!-- Primary CTA Buttons -->
@@ -433,11 +459,16 @@
                 <i data-lucide="link" class="w-3.5 h-3.5"></i>
                 <span>LINEリンクをコピー</span>
               </button>
-              <a id="btnOpenPayPay" href="paypay://" class="py-2.5 px-3 rounded-xl bg-[#FFF1F3] hover:bg-[#FFE3E8] active:scale-[0.98] text-[#FF0033] font-bold text-[12.5px] flex items-center justify-center gap-1.5 transition">
-                <i data-lucide="wallet" class="w-3.5 h-3.5"></i>
-                <span>PayPayを開く</span>
-              </a>
+              <button id="btnCopyPaymentOnly" type="button" class="py-2.5 px-3 rounded-xl bg-[#E8F5FF] hover:bg-[#D6ECFF] active:scale-[0.98] text-[#007AFF] font-bold text-[12.5px] flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="landmark" class="w-3.5 h-3.5"></i>
+                <span>受取先だけコピー</span>
+              </button>
             </div>
+
+            <a id="btnOpenPayPay" href="paypay://" class="w-full py-2.5 px-3 rounded-xl bg-[#FFF1F3] hover:bg-[#FFE3E8] active:scale-[0.98] text-[#FF0033] font-bold text-[12.5px] flex items-center justify-center gap-1.5 transition">
+              <i data-lucide="wallet" class="w-3.5 h-3.5"></i>
+              <span>PayPayアプリを開く</span>
+            </a>
           </div>
 
           <!-- Per-person Individual LINE Links (shown in weight/custom mode) -->
@@ -448,8 +479,8 @@
 
           <!-- Transparency Note -->
           <div class="rounded-xl bg-[#F5F5F7] p-3 text-[11px] text-[#6C6C70] leading-relaxed">
-            <strong class="text-[#1C1C1E]">PayPayリンクの仕組み：</strong>
-            PayPayは個人向けに金額入りの請求URLを自動発行する公開APIを提供していないため、あらかじめ「設定」タブであなたのPayPayマイコードリンクやIDを保存しておくと、毎回自動挿入してLINE送信リンク（<code class="text-[10.5px] bg-black/[0.06] px-1 rounded">line.me/R/share</code>）を生成します。
+            <strong class="text-[#1C1C1E]">マルチ受取先の仕組み：</strong>
+            ことら送金・PayPay・楽天ペイ等の国内決済は、外部Webアプリから金額入りの請求URLを自動生成する公開APIを提供していません。あらかじめ「受取先設定」に情報を登録しておくと、支払い方法の切り替えや各項目・金額のワンタップコピーが毎回スムーズに行えます。
           </div>
         </div>
       </section>
@@ -465,13 +496,14 @@
 
       <!-- ================= TAB: SETTINGS ================= -->
       <section id="tab-settings" class="hidden space-y-3.5 fade-in">
-        <div class="ios-card p-4 space-y-3.5">
+        <!-- Basic Organizer Card -->
+        <div class="ios-card p-4 space-y-3">
           <div class="flex items-center gap-2">
-            <div class="w-8 h-8 rounded-xl bg-[#FFF1F3] text-[#FF0033] flex items-center justify-center">
-              <i data-lucide="wallet" class="w-4.5 h-4.5"></i>
+            <div class="w-8 h-8 rounded-xl bg-[#F5F5F7] text-[#1C1C1E] flex items-center justify-center">
+              <i data-lucide="user" class="w-4.5 h-4.5"></i>
             </div>
             <div>
-              <h2 class="text-[15px] font-bold leading-tight">あなたのPayPay情報</h2>
+              <h2 class="text-[15px] font-bold leading-tight">基本設定</h2>
               <p class="text-[11px] text-[#6C6C70]">この端末のブラウザにのみ保存されます</p>
             </div>
           </div>
@@ -482,6 +514,76 @@
           </div>
 
           <div class="space-y-1">
+            <label for="settingDefaultMethod" class="text-[11px] font-semibold text-[#6C6C70] px-1">精算画面のデフォルト表示</label>
+            <select id="settingDefaultMethod" class="ios-input w-full px-3 py-2.5 text-[14px]">
+              <option value="all">すべて表示（登録済みの手段を併記）</option>
+              <option value="cotra">ことら送金・銀行口座を優先</option>
+              <option value="paypay">PayPayを優先</option>
+              <option value="other">その他の決済を優先</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Kotora / Bank Card -->
+        <div class="ios-card p-4 space-y-3 border border-[#007AFF]/15">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <div class="w-8 h-8 rounded-xl bg-[#E8F5FF] text-[#007AFF] flex items-center justify-center">
+                <i data-lucide="landmark" class="w-4.5 h-4.5"></i>
+              </div>
+              <div>
+                <h2 class="text-[15px] font-bold leading-tight">ことら送金・銀行口座</h2>
+                <p class="text-[11px] text-[#6C6C70]">1件10万円以下・手数料無料</p>
+              </div>
+            </div>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E8F5FF] text-[#007AFF] shrink-0">おすすめ</span>
+          </div>
+
+          <div class="grid grid-cols-1 gap-2.5">
+            <div class="space-y-1">
+              <label for="settingCotraPhone" class="text-[11px] font-semibold text-[#6C6C70] px-1">紐づけ済み携帯電話番号（任意）</label>
+              <input id="settingCotraPhone" type="tel" inputmode="tel" placeholder="例：090-1234-5678" class="ios-input w-full px-3 py-2.5 text-[14px] tabular-nums">
+            </div>
+            <div class="space-y-1">
+              <label for="settingCotraEmail" class="text-[11px] font-semibold text-[#6C6C70] px-1">紐づけ済みメールアドレス（任意）</label>
+              <input id="settingCotraEmail" type="email" inputmode="email" placeholder="例：example@mail.com" class="ios-input w-full px-3 py-2.5 text-[14px]">
+            </div>
+          </div>
+
+          <div class="pt-1 border-t border-black/[0.06] space-y-2.5">
+            <p class="text-[11px] font-semibold text-[#6C6C70] px-1">銀行口座情報（任意・口座番号なら受取側アプリ不要）</p>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="settingBankName" type="text" placeholder="銀行名（例：三井住友）" class="ios-input w-full px-3 py-2 text-[13.5px]">
+              <input id="settingBankBranch" type="text" placeholder="支店名（例：渋谷支店）" class="ios-input w-full px-3 py-2 text-[13.5px]">
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <select id="settingBankType" class="ios-input px-2.5 py-2 text-[13.5px]">
+                <option value="普通">普通</option>
+                <option value="当座">当座</option>
+                <option value="貯蓄">貯蓄</option>
+              </select>
+              <input id="settingBankNumber" type="text" inputmode="numeric" placeholder="口座番号（7桁）" class="col-span-2 ios-input w-full px-3 py-2 text-[13.5px] tabular-nums">
+            </div>
+            <input id="settingBankHolder" type="text" placeholder="口座名義カナ（例：タナカ タロウ）" class="ios-input w-full px-3 py-2 text-[13.5px]">
+          </div>
+          <p class="text-[10.5px] text-[#6C6C70] px-1 leading-relaxed">
+            ※ 電話番号／メールを紐づけておけば、口座番号をグループに書かずに受け取れます。
+          </p>
+        </div>
+
+        <!-- PayPay Card -->
+        <div class="ios-card p-4 space-y-3">
+          <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-xl bg-[#FFF1F3] text-[#FF0033] flex items-center justify-center">
+              <i data-lucide="wallet" class="w-4.5 h-4.5"></i>
+            </div>
+            <div>
+              <h2 class="text-[15px] font-bold leading-tight">PayPay</h2>
+              <p class="text-[11px] text-[#6C6C70]">マイコードURLやIDを保存</p>
+            </div>
+          </div>
+
+          <div class="space-y-1">
             <label for="settingPaypayId" class="text-[11px] font-semibold text-[#6C6C70] px-1">PayPay ID（任意）</label>
             <input id="settingPaypayId" type="text" placeholder="例：tanaka_paypay" class="ios-input w-full px-3 py-2.5 text-[14px]">
           </div>
@@ -489,15 +591,57 @@
           <div class="space-y-1">
             <label for="settingPaypayUrl" class="text-[11px] font-semibold text-[#6C6C70] px-1">PayPay受取リンク（マイコードのURL）</label>
             <input id="settingPaypayUrl" type="url" inputmode="url" placeholder="例：https://qr.paypay.ne.jp/xxxxxx" class="ios-input w-full px-3 py-2.5 text-[14px]">
-            <p class="text-[11px] text-[#6C6C70] px-1 leading-relaxed">
-              PayPayアプリ →「アカウント」→「マイコード」→「リンクをコピー」で取得したURLを貼り付けると、LINEメッセージに毎回自動で入ります。
+            <p class="text-[10.5px] text-[#6C6C70] px-1 leading-relaxed">
+              PayPayアプリ →「アカウント」→「マイコード」→「リンクをコピー」で取得したURLを貼り付けます。
             </p>
           </div>
-
-          <button id="btnSaveSettings" type="button" class="w-full py-3 rounded-2xl bg-[#FF0033] hover:bg-[#E6002E] active:scale-[0.99] text-white font-bold text-[14px] transition">
-            設定を保存する
-          </button>
         </div>
+
+        <!-- Other Payment Card -->
+        <div class="ios-card p-4 space-y-3">
+          <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-xl bg-[#F3EEFF] text-[#6D28D9] flex items-center justify-center">
+              <i data-lucide="credit-card" class="w-4.5 h-4.5"></i>
+            </div>
+            <div>
+              <h2 class="text-[15px] font-bold leading-tight">その他の決済</h2>
+              <p class="text-[11px] text-[#6C6C70]">楽天ペイ / エアウォレット / teppay 等</p>
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <label for="settingOtherLabel" class="text-[11px] font-semibold text-[#6C6C70] px-1">サービス名</label>
+            <select id="settingOtherLabel" class="ios-input w-full px-3 py-2.5 text-[14px]">
+              <option value="楽天ペイ">楽天ペイ（楽天キャッシュ）</option>
+              <option value="エアウォレット">エアウォレット（COIN+）</option>
+              <option value="teppay">teppay（テッペイ）</option>
+              <option value="d払い">d払い</option>
+              <option value="au PAY">au PAY</option>
+              <option value="メルペイ">メルペイ</option>
+              <option value="PayPal.Me">PayPal.Me</option>
+              <option value="その他">その他</option>
+            </select>
+          </div>
+
+          <div class="space-y-1">
+            <label for="settingOtherId" class="text-[11px] font-semibold text-[#6C6C70] px-1">ID・ユーザー名・携帯番号（任意）</label>
+            <input id="settingOtherId" type="text" placeholder="例：@username" class="ios-input w-full px-3 py-2.5 text-[14px]">
+          </div>
+
+          <div class="space-y-1">
+            <label for="settingOtherUrl" class="text-[11px] font-semibold text-[#6C6C70] px-1">受取リンク / 請求URL（任意）</label>
+            <input id="settingOtherUrl" type="url" inputmode="url" placeholder="例：https://..." class="ios-input w-full px-3 py-2.5 text-[14px]">
+          </div>
+
+          <div class="space-y-1">
+            <label for="settingOtherMemo" class="text-[11px] font-semibold text-[#6C6C70] px-1">補足メモ（任意）</label>
+            <input id="settingOtherMemo" type="text" placeholder="例：リンク有効期限は3日間です" class="ios-input w-full px-3 py-2.5 text-[14px]">
+          </div>
+        </div>
+
+        <button id="btnSaveSettings" type="button" class="w-full py-3.5 rounded-2xl bg-[#FF0033] hover:bg-[#E6002E] active:scale-[0.99] text-white font-bold text-[15px] shadow-sm transition">
+          受取先設定を保存する
+        </button>
 
         <div class="ios-card p-4 space-y-2.5">
           <div class="flex items-center gap-2">
@@ -535,7 +679,7 @@
         </button>
         <button type="button" data-tab="settings" class="nav-tab flex flex-col items-center justify-center gap-0.5 py-1 text-[#8E8E93]">
           <i data-lucide="settings" class="w-5 h-5"></i>
-          <span class="text-[10.5px] font-bold">PayPay設定</span>
+          <span class="text-[10.5px] font-bold">受取先設定</span>
         </button>
       </div>
     </nav>
@@ -587,9 +731,23 @@
 
       const defaultSettings = {
         organizerName: '',
+        defaultMethod: 'all', // 'all' | 'cotra' | 'paypay' | 'other'
+        cotraPhone: '',
+        cotraEmail: '',
+        bankName: '',
+        bankBranch: '',
+        bankType: '普通',
+        bankNumber: '',
+        bankHolder: '',
         paypayId: '',
-        paypayUrl: ''
+        paypayUrl: '',
+        otherLabel: '楽天ペイ',
+        otherId: '',
+        otherUrl: '',
+        otherMemo: ''
       };
+
+      const loadedSettings = Object.assign({}, defaultSettings, safeGetStorage(STORAGE_KEYS.settings, {}));
 
       const state = {
         tab: 'calc',
@@ -602,10 +760,11 @@
         mode: 'equal', // 'equal' | 'weight' | 'custom'
         roundUnit: 100,
         roundDir: 'ceil', // 'ceil' | 'round' | 'floor'
+        payMethod: loadedSettings.defaultMethod || 'all',
         payDeadline: '今週中',
         billMemo: 'お疲れ様でした！',
         members: [],
-        settings: Object.assign({}, defaultSettings, safeGetStorage(STORAGE_KEYS.settings, {})),
+        settings: loadedSettings,
         history: safeGetStorage(STORAGE_KEYS.history, [])
       };
 
@@ -694,6 +853,85 @@
         return { netTotal, rawPerPerson: netTotal / count, perPerson: results[0]?.amount || 0, collected, diff, results };
       }
 
+      function hasCotraContact() {
+        const s = state.settings;
+        return Boolean((s.cotraPhone || '').trim() || (s.cotraEmail || '').trim());
+      }
+
+      function hasBankInfo() {
+        const s = state.settings;
+        return Boolean((s.bankName || '').trim() || (s.bankNumber || '').trim());
+      }
+
+      function hasCotraOrBank() {
+        return hasCotraContact() || hasBankInfo();
+      }
+
+      function hasPayPayInfo() {
+        const s = state.settings;
+        return Boolean((s.paypayUrl || '').trim() || (s.paypayId || '').trim());
+      }
+
+      function hasOtherInfo() {
+        const s = state.settings;
+        return Boolean((s.otherUrl || '').trim() || (s.otherId || '').trim() || (s.otherMemo || '').trim());
+      }
+
+      function hasAnyPaymentInfo() {
+        return hasCotraOrBank() || hasPayPayInfo() || hasOtherInfo();
+      }
+
+      function buildBankBlock() {
+        const s = state.settings;
+        const rows = [];
+        const bankLine = [s.bankName, s.bankBranch].map((v) => (v || '').trim()).filter(Boolean).join(' ');
+        if (bankLine) rows.push(bankLine);
+        if ((s.bankNumber || '').trim()) {
+          rows.push(`${(s.bankType || '普通').trim()} ${s.bankNumber.trim()}`);
+        }
+        if ((s.bankHolder || '').trim()) rows.push(`名義：${s.bankHolder.trim()}`);
+        return rows.join('\n');
+      }
+
+      function buildPaymentLines(method = state.payMethod) {
+        const s = state.settings;
+        const blocks = [];
+        const includeCotra = (method === 'all' || method === 'cotra') && hasCotraOrBank();
+        const includePayPay = (method === 'all' || method === 'paypay') && hasPayPayInfo();
+        const includeOther = (method === 'all' || method === 'other') && hasOtherInfo();
+
+        if (includeCotra) {
+          const lines = ['▼ ことら送金・銀行振込（手数料無料／10万円以下）'];
+          if ((s.cotraPhone || '').trim()) lines.push(`電話番号：${s.cotraPhone.trim()}`);
+          if ((s.cotraEmail || '').trim()) lines.push(`メール：${s.cotraEmail.trim()}`);
+          const bankBlock = buildBankBlock();
+          if (bankBlock) lines.push(bankBlock);
+          blocks.push(lines.join('\n'));
+        }
+
+        if (includePayPay) {
+          const lines = ['▼ PayPay'];
+          if ((s.paypayUrl || '').trim()) lines.push(s.paypayUrl.trim());
+          if ((s.paypayId || '').trim()) lines.push(`PayPay ID：${s.paypayId.trim()}`);
+          blocks.push(lines.join('\n'));
+        }
+
+        if (includeOther) {
+          const label = (s.otherLabel || 'その他').trim();
+          const lines = [`▼ ${label}`];
+          if ((s.otherUrl || '').trim()) lines.push(s.otherUrl.trim());
+          if ((s.otherId || '').trim()) lines.push(`ID：${s.otherId.trim()}`);
+          if ((s.otherMemo || '').trim()) lines.push(s.otherMemo.trim());
+          blocks.push(lines.join('\n'));
+        }
+
+        if (blocks.length > 0 && (s.organizerName || '').trim()) {
+          blocks[blocks.length - 1] += `\n（幹事：${s.organizerName.trim()}）`;
+        }
+
+        return blocks;
+      }
+
       function buildLineMessage(split, specificMember = null) {
         const title = (state.eventName || 'お会計').trim();
         const dateLabel = formatDateJP(state.eventDate);
@@ -715,21 +953,15 @@
           });
         }
 
-        if (state.settings.paypayUrl || state.settings.paypayId) {
-          lines.push('');
-          lines.push('▼ PayPayでのお支払い先');
-          if (state.settings.paypayUrl) {
-            lines.push(state.settings.paypayUrl.trim());
-          }
-          if (state.settings.paypayId) {
-            lines.push(`PayPay ID：${state.settings.paypayId.trim()}`);
-          }
-          if (state.settings.organizerName) {
-            lines.push(`（幹事：${state.settings.organizerName.trim()}）`);
-          }
+        const payBlocks = buildPaymentLines(state.payMethod);
+        if (payBlocks.length > 0) {
+          payBlocks.forEach((b) => {
+            lines.push('');
+            lines.push(b);
+          });
         } else {
           lines.push('');
-          lines.push('※ PayPayまたは手渡しでお願いします');
+          lines.push('※ ことら送金・PayPayまたは手渡しでお願いします');
         }
 
         if (state.payDeadline && state.payDeadline.trim()) {
@@ -741,6 +973,77 @@
         }
 
         return lines.join('\n');
+      }
+
+      function renderQuickCopyButtons(split) {
+        const container = document.getElementById('quickCopyButtons');
+        if (!container) return;
+        const s = state.settings;
+        const method = state.payMethod;
+        const items = [];
+
+        const copyAmount = state.mode === 'equal' ? Math.round(split.perPerson) : Math.round(split.netTotal);
+        const amountLabel = state.mode === 'equal' ? `金額 ${formatYen(copyAmount)}` : `合計 ${formatYen(copyAmount)}`;
+        items.push({ label: amountLabel, value: String(copyAmount), msg: `金額 ${copyAmount} をコピーしました`, style: 'dark' });
+
+        if (method === 'all' || method === 'cotra') {
+          if ((s.cotraPhone || '').trim()) {
+            const v = s.cotraPhone.trim();
+            items.push({ label: 'ことら電話番号', value: v, msg: '電話番号をコピーしました', style: 'blue' });
+          }
+          if ((s.cotraEmail || '').trim()) {
+            const v = s.cotraEmail.trim();
+            items.push({ label: 'ことらメール', value: v, msg: 'メールアドレスをコピーしました', style: 'blue' });
+          }
+          if ((s.bankNumber || '').trim()) {
+            items.push({ label: '口座番号', value: s.bankNumber.trim(), msg: '口座番号をコピーしました', style: 'blue' });
+          }
+          const bankLine = [s.bankName, s.bankBranch].map((v) => (v || '').trim()).filter(Boolean).join(' ');
+          if (bankLine) {
+            items.push({ label: '銀行・支店', value: bankLine, msg: '銀行・支店名をコピーしました', style: 'blue' });
+          }
+          const bankBlock = buildBankBlock();
+          if (bankBlock && (s.bankNumber || '').trim()) {
+            items.push({ label: '口座情報一式', value: bankBlock, msg: '口座情報一式をコピーしました', style: 'blue' });
+          }
+        }
+
+        if (method === 'all' || method === 'paypay') {
+          if ((s.paypayId || '').trim()) {
+            items.push({ label: 'PayPay ID', value: s.paypayId.trim(), msg: 'PayPay IDをコピーしました', style: 'red' });
+          }
+          if ((s.paypayUrl || '').trim()) {
+            items.push({ label: 'PayPayリンク', value: s.paypayUrl.trim(), msg: 'PayPayリンクをコピーしました', style: 'red' });
+          }
+        }
+
+        if (method === 'all' || method === 'other') {
+          const otherLabel = (s.otherLabel || 'その他').trim();
+          if ((s.otherId || '').trim()) {
+            items.push({ label: `${otherLabel} ID`, value: s.otherId.trim(), msg: `${otherLabel} IDをコピーしました`, style: 'purple' });
+          }
+          if ((s.otherUrl || '').trim()) {
+            items.push({ label: `${otherLabel}リンク`, value: s.otherUrl.trim(), msg: `${otherLabel}リンクをコピーしました`, style: 'purple' });
+          }
+        }
+
+        const styles = {
+          dark: 'bg-[#1C1C1E] text-white border-[#1C1C1E] hover:opacity-90',
+          blue: 'bg-white text-[#007AFF] border-[#007AFF]/25 hover:bg-[#E8F5FF]',
+          red: 'bg-white text-[#FF0033] border-[#FF0033]/25 hover:bg-[#FFF1F3]',
+          purple: 'bg-white text-[#6D28D9] border-[#6D28D9]/25 hover:bg-[#F3EEFF]'
+        };
+
+        container.innerHTML = '';
+        items.forEach((item) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `px-2.5 py-1.5 rounded-full text-[11.5px] font-bold border active:scale-[0.97] transition flex items-center gap-1 ${styles[item.style]}`;
+          btn.innerHTML = `<i data-lucide="copy" class="w-3 h-3"></i><span>${escapeHtml(item.label)}</span>`;
+          btn.addEventListener('click', () => copyText(item.value, item.msg));
+          container.appendChild(btn);
+        });
+        if (window.lucide) lucide.createIcons({ root: container });
       }
 
       function buildLineShareUrl(text) {
@@ -959,6 +1262,7 @@
             state.servicePercent = item.servicePercent || 0;
             state.peopleCount = item.peopleCount || 2;
             state.mode = item.mode || 'equal';
+            if (item.payMethod) state.payMethod = item.payMethod;
             state.roundUnit = item.roundUnit || 100;
             state.roundDir = item.roundDir || 'ceil';
             state.payDeadline = item.payDeadline || '';
@@ -1003,8 +1307,20 @@
         document.getElementById('billMemo').value = state.billMemo;
 
         document.getElementById('settingOrganizerName').value = state.settings.organizerName || '';
+        document.getElementById('settingDefaultMethod').value = state.settings.defaultMethod || 'all';
+        document.getElementById('settingCotraPhone').value = state.settings.cotraPhone || '';
+        document.getElementById('settingCotraEmail').value = state.settings.cotraEmail || '';
+        document.getElementById('settingBankName').value = state.settings.bankName || '';
+        document.getElementById('settingBankBranch').value = state.settings.bankBranch || '';
+        document.getElementById('settingBankType').value = state.settings.bankType || '普通';
+        document.getElementById('settingBankNumber').value = state.settings.bankNumber || '';
+        document.getElementById('settingBankHolder').value = state.settings.bankHolder || '';
         document.getElementById('settingPaypayId').value = state.settings.paypayId || '';
         document.getElementById('settingPaypayUrl').value = state.settings.paypayUrl || '';
+        document.getElementById('settingOtherLabel').value = state.settings.otherLabel || '楽天ペイ';
+        document.getElementById('settingOtherId').value = state.settings.otherId || '';
+        document.getElementById('settingOtherUrl').value = state.settings.otherUrl || '';
+        document.getElementById('settingOtherMemo').value = state.settings.otherMemo || '';
       }
 
       function updateUI() {
@@ -1057,9 +1373,20 @@
             : `合計まであと ${formatYen(Math.abs(split.diff))} 不足しています。`;
         }
 
-        // PayPay warning banner
-        const hasPayPay = Boolean((state.settings.paypayUrl || '').trim() || (state.settings.paypayId || '').trim());
-        document.getElementById('paypayAlertBtn').classList.toggle('hidden', hasPayPay);
+        // Payment method segmented buttons
+        document.querySelectorAll('.pay-method-btn').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.payMethod === state.payMethod);
+        });
+
+        // Generic payment warning banner
+        document.getElementById('paymentAlertBtn').classList.toggle('hidden', hasAnyPaymentInfo());
+
+        // Show PayPay shortcut only when relevant
+        const showPayPayBtn = state.payMethod === 'paypay' || (state.payMethod === 'all' && hasPayPayInfo());
+        document.getElementById('btnOpenPayPay').classList.toggle('hidden', !showPayPayBtn && hasAnyPaymentInfo());
+
+        // One-tap copy chips
+        renderQuickCopyButtons(split);
 
         // LINE message & link
         const msg = buildLineMessage(split);
@@ -1250,8 +1577,17 @@
           btn.addEventListener('click', () => switchTab(btn.dataset.tab));
         });
 
-        // PayPay alert shortcut
-        document.getElementById('paypayAlertBtn').addEventListener('click', () => switchTab('settings'));
+        // Payment alert & inline edit shortcuts
+        document.getElementById('paymentAlertBtn').addEventListener('click', () => switchTab('settings'));
+        document.getElementById('btnGoSettingsInline').addEventListener('click', () => switchTab('settings'));
+
+        // Payment method switcher
+        document.querySelectorAll('.pay-method-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.payMethod = btn.dataset.payMethod;
+            updateUI();
+          });
+        });
 
         // File inputs
         document.getElementById('inputCamera').addEventListener('change', (e) => {
@@ -1406,6 +1742,14 @@
           const url = buildLineShareUrl(document.getElementById('lineMessagePreview').value);
           copyText(url, 'LINE送信リンクをコピーしました');
         });
+        document.getElementById('btnCopyPaymentOnly').addEventListener('click', () => {
+          const payBlocks = buildPaymentLines(state.payMethod);
+          if (payBlocks.length > 0) {
+            copyText(payBlocks.join('\n\n'), '受取先情報をコピーしました');
+          } else {
+            showToast('先に「受取先設定」で情報を登録してください');
+          }
+        });
 
         // Save history
         document.getElementById('btnSaveHistory').addEventListener('click', () => {
@@ -1421,6 +1765,7 @@
             netTotal: split.netTotal,
             peopleCount: state.peopleCount,
             mode: state.mode,
+            payMethod: state.payMethod,
             roundUnit: state.roundUnit,
             roundDir: state.roundDir,
             perPerson: state.mode === 'equal' ? split.perPerson : (split.results[0]?.amount || 0),
@@ -1447,12 +1792,25 @@
         document.getElementById('btnSaveSettings').addEventListener('click', () => {
           state.settings = {
             organizerName: document.getElementById('settingOrganizerName').value.trim(),
+            defaultMethod: document.getElementById('settingDefaultMethod').value,
+            cotraPhone: document.getElementById('settingCotraPhone').value.trim(),
+            cotraEmail: document.getElementById('settingCotraEmail').value.trim(),
+            bankName: document.getElementById('settingBankName').value.trim(),
+            bankBranch: document.getElementById('settingBankBranch').value.trim(),
+            bankType: document.getElementById('settingBankType').value,
+            bankNumber: document.getElementById('settingBankNumber').value.trim(),
+            bankHolder: document.getElementById('settingBankHolder').value.trim(),
             paypayId: document.getElementById('settingPaypayId').value.trim(),
-            paypayUrl: document.getElementById('settingPaypayUrl').value.trim()
+            paypayUrl: document.getElementById('settingPaypayUrl').value.trim(),
+            otherLabel: document.getElementById('settingOtherLabel').value,
+            otherId: document.getElementById('settingOtherId').value.trim(),
+            otherUrl: document.getElementById('settingOtherUrl').value.trim(),
+            otherMemo: document.getElementById('settingOtherMemo').value.trim()
           };
+          state.payMethod = state.settings.defaultMethod || 'all';
           safeSetStorage(STORAGE_KEYS.settings, state.settings);
           updateUI();
-          showToast('PayPay設定を保存しました');
+          showToast('受取先設定を保存しました');
           switchTab('calc');
         });
       }
